@@ -1,0 +1,21 @@
+{
+  "name": "falflow",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/shared",
+    "packages/server",
+    "packages/ui"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:ui\"",
+    "dev:server": "npm run dev -w @falflow/server",
+    "dev:ui": "npm run dev -w @falflow/ui",
+    "build": "npm run build -w @falflow/shared && npm run build -w @falflow/server && npm run build -w @falflow/ui",
+    "build:shared": "npm run build -w @falflow/shared"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "typescript": "^5.7.0"
+  }
+}
