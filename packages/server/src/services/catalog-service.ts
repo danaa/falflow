@@ -6,6 +6,7 @@ import {
   parseInputSchema,
   parseOutputSchema,
   inferCategory,
+  DataType,
   type FalModelDefinition,
   type ModelCatalog,
 } from '@falflow/shared';
@@ -88,6 +89,10 @@ export class CatalogService {
   async refresh(): Promise<ModelCatalog> {
     console.log('[Catalog] Fetching models from fal.ai...');
     const models = await this.fetchAllModels();
+
+    // Fetch pricing and merge
+    await this.fetchAndMergePricing(models);
+
     const categoryCounts: Record<string, number> = {};
 
     for (const m of models) {
@@ -216,6 +221,14 @@ export class CatalogService {
     const parsedInputs = parseInputSchema(inputSchema as Parameters<typeof parseInputSchema>[0]);
     const parsedOutputs = parseOutputSchema(outputSchema as Parameters<typeof parseOutputSchema>[0]);
 
+    // Add _data output handle to every model for raw JSON access
+    parsedOutputs.push({
+      id: '_data',
+      label: 'Raw Data',
+      dataType: DataType.JSON,
+      required: false,
+    });
+
     return {
       endpointId,
       name,
@@ -232,9 +245,9 @@ export class CatalogService {
     schemaOrRef: OpenAPIRef | OpenAPISchema,
     allSchemas: Record<string, OpenAPISchema>
   ): OpenAPISchema | undefined {
-    if ('$ref' in schemaOrRef && schemaOrRef.$ref) {
+    if ('$ref' in schemaOrRef && (schemaOrRef as OpenAPIRef).$ref) {
       // $ref format: "#/components/schemas/SomeName"
-      const refName = schemaOrRef.$ref.split('/').pop();
+      const refName = (schemaOrRef as OpenAPIRef).$ref.split('/').pop();
       if (refName && allSchemas[refName]) {
         return allSchemas[refName];
       }
@@ -278,6 +291,58 @@ export class CatalogService {
     }
 
     return resolved;
+  }
+
+  private async fetchAndMergePricing(models: FalModelDefinition[]): Promise<void> {
+    const falKey = process.env.FAL_KEY;
+    if (!falKey || models.length === 0) return;
+
+    try {
+      // Batch endpoint IDs in groups of 50 to avoid URL length limits
+      const batchSize = 50;
+      for (let i = 0; i < models.length; i += batchSize) {
+        const batch = models.slice(i, i + batchSize);
+        const url = new URL('https://api.fal.ai/v1/models/pricing');
+        for (const m of batch) {
+          url.searchParams.append('endpoint_ids', m.endpointId);
+        }
+
+        const res = await fetch(url.toString(), {
+          headers: { 'Authorization': `Key ${falKey}`, 'Accept': 'application/json' },
+        });
+
+        if (!res.ok) {
+          console.warn(`[Catalog] Pricing API returned ${res.status}`);
+          continue;
+        }
+
+        const data = await res.json() as Array<{
+          endpoint_id: string;
+          unit_price: number;
+          unit: string;
+          currency: string;
+        }>;
+
+        if (Array.isArray(data)) {
+          const priceMap = new Map(data.map(p => [p.endpoint_id, p]));
+          for (const model of batch) {
+            const p = priceMap.get(model.endpointId);
+            if (p) {
+              model.pricing = {
+                unitPrice: p.unit_price,
+                unit: p.unit,
+                currency: p.currency,
+              };
+            }
+          }
+        }
+      }
+
+      const withPricing = models.filter(m => m.pricing).length;
+      console.log(`[Catalog] Pricing loaded for ${withPricing}/${models.length} models`);
+    } catch (err) {
+      console.error('[Catalog] Failed to fetch pricing:', err);
+    }
   }
 
   private async loadCache(): Promise<ModelCatalog | null> {

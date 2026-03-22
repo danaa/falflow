@@ -72,6 +72,27 @@ const CLAUDE_PATH = findClaudePath();
 const MODE = detectMode();
 console.log(`[Claude Service] Mode: ${MODE}${MODE === 'cli' ? ` | CLI at: ${CLAUDE_PATH}` : ' | Using Anthropic API'}`);
 
+// ── System prompt builder (API mode — replace MCP references) ─────────────
+function buildApiSystemPrompt(): string {
+  let prompt = BASE_SYSTEM_PROMPT;
+
+  // Replace MCP section with API-mode instructions
+  prompt = prompt.replace(
+    /<!-- MCP_SECTION_START -->[\s\S]*?<!-- MCP_SECTION_END -->/,
+    `Refer to the MODEL INDEX below for available fal.ai models and their exact input/output handles.
+- nodeTypeId format: "fal:<endpoint_id>" (e.g. "fal:fal-ai/flux/dev").
+- Use ONLY models and handle names from the MODEL INDEX — NEVER guess.`
+  );
+
+  // Replace MCP rule 1
+  prompt = prompt.replace(
+    /<!-- MCP_RULE_START -->[\s\S]*?<!-- MCP_RULE_END -->/,
+    'Use ONLY models and handle names from the MODEL INDEX below. NEVER guess endpoint IDs or handles.'
+  );
+
+  return prompt + buildModelIndex();
+}
+
 // ── Model index builder (API mode only) ──────────────────────────────────
 function buildModelIndex(): string {
   const catalog = CatalogService.getInstance().getCatalog();
@@ -83,14 +104,24 @@ function buildModelIndex(): string {
     byCategory.get(m.category)!.push(m);
   }
 
-  let idx = `\n\nMODEL INDEX (${catalog.models.length} total, showing top 10 per category):`;
+  let idx = `\n\nMODEL INDEX (${catalog.models.length} total, top 25 per category):`;
   for (const [cat, models] of byCategory) {
-    const top = models.slice(0, 10);
+    const top = models.slice(0, 25);
     idx += `\n\n${cat} (${models.length} models):`;
     for (const m of top) {
-      const reqInputs = m.parsedInputs.filter(i => i.required).map(i => `${i.id}:${i.dataType}`);
+      const inputs = m.parsedInputs.map(i => {
+        let s = `${i.id}:${i.dataType}${i.required ? '' : '?'}`;
+        if (i.defaultValue !== undefined) s += `=${JSON.stringify(i.defaultValue)}`;
+        if (i.enumValues?.length) s += `[${i.enumValues.join('|')}]`;
+        if (i.min !== undefined || i.max !== undefined) {
+          s += `(${i.min ?? ''}..${i.max ?? ''})`;
+        }
+        return s;
+      });
       const outputs = m.parsedOutputs.map(o => `${o.id}:${o.dataType}`);
-      idx += `\n  - fal:${m.endpointId} "${m.name}" | in:[${reqInputs.join(',')}] out:[${outputs.join(',')}]`;
+      idx += `\n  - fal:${m.endpointId} "${m.name}"`;
+      idx += `\n    in: [${inputs.join(', ')}]`;
+      idx += `\n    out: [${outputs.join(', ')}]`;
     }
   }
   return idx;
@@ -98,7 +129,7 @@ function buildModelIndex(): string {
 
 // ── Types ──────────────────────────────────────────────────────────────────
 export interface WorkflowAction {
-  type: 'add_node' | 'remove_node' | 'connect_nodes' | 'update_params' | 'build_workflow';
+  type: 'add_node' | 'remove_node' | 'connect_nodes' | 'disconnect_nodes' | 'update_params' | 'build_workflow';
   payload: Record<string, unknown>;
 }
 
@@ -131,8 +162,8 @@ function streamClaudeApi(
   (async () => {
     try {
       const anthropic = new Anthropic();
-      // API mode: include a compact model index since MCP isn't available
-      const fullSystemPrompt = BASE_SYSTEM_PROMPT + buildModelIndex();
+      // API mode: replace MCP references with model index
+      const fullSystemPrompt = buildApiSystemPrompt();
       const userPrompt = buildUserPrompt(message, workflowContext);
 
       const content: Anthropic.MessageCreateParams['messages'][0]['content'] = [];
@@ -149,7 +180,7 @@ function streamClaudeApi(
 
       const stream = anthropic.messages.stream({
         model: 'claude-sonnet-4-20250514',
-        max_tokens: 4096,
+        max_tokens: 16384,
         system: fullSystemPrompt,
         messages: [{ role: 'user', content }],
       });
@@ -247,6 +278,7 @@ function streamClaudeCli(
 
   const proc = spawn(CLAUDE_PATH, args, {
     shell: false,
+    cwd: SAFE_DIR, // Isolate from project directory so agent can't see source code
     env: { ...process.env },
     // Create a process group so we can kill the whole tree
     detached: false,
@@ -431,15 +463,19 @@ export function isClaudeAvailable(): boolean {
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 function extractActions(text: string): WorkflowAction[] {
-  const jsonMatch = text.match(/```json\s*([\s\S]*?)```/);
-  if (!jsonMatch) return [];
-  try {
-    const parsed = JSON.parse(jsonMatch[1]);
-    if (parsed.actions && Array.isArray(parsed.actions)) {
-      return parsed.actions as WorkflowAction[];
-    }
-  } catch {}
-  return [];
+  const allMatches = [...text.matchAll(/```json\s*([\s\S]*?)```/g)];
+  if (allMatches.length === 0) return [];
+
+  const allActions: WorkflowAction[] = [];
+  for (const match of allMatches) {
+    try {
+      const parsed = JSON.parse(match[1]);
+      if (parsed.actions && Array.isArray(parsed.actions)) {
+        allActions.push(...(parsed.actions as WorkflowAction[]));
+      }
+    } catch { /* skip unparseable blocks */ }
+  }
+  return allActions;
 }
 
 function cleanText(text: string): string {

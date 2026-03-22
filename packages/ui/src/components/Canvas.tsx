@@ -21,6 +21,12 @@ import { CombineTextNode } from './nodes/utility/CombineTextNode.js';
 import { JsonExtractNode } from './nodes/utility/JsonExtractNode.js';
 import { SwitchNode } from './nodes/utility/SwitchNode.js';
 import { CodeNode } from './nodes/utility/CodeNode.js';
+import { ImageResizeNode } from './nodes/utility/ImageResizeNode.js';
+import { ImageCropNode } from './nodes/utility/ImageCropNode.js';
+import { ImageOverlayNode } from './nodes/utility/ImageOverlayNode.js';
+import { ImageEffectsNode } from './nodes/utility/ImageEffectsNode.js';
+import { ImageFormatNode } from './nodes/utility/ImageFormatNode.js';
+import { ImageGridSplitNode } from './nodes/utility/ImageGridSplitNode.js';
 import { DataType, type HandleDefinition } from '@falflow/shared';
 
 const nodeTypes: Record<string, React.ComponentType<any>> = {
@@ -34,6 +40,12 @@ const nodeTypes: Record<string, React.ComponentType<any>> = {
   'util:json-extract': JsonExtractNode,
   'util:switch': SwitchNode,
   'util:code': CodeNode,
+  'util:image-resize': ImageResizeNode,
+  'util:image-crop': ImageCropNode,
+  'util:image-overlay': ImageOverlayNode,
+  'util:image-effects': ImageEffectsNode,
+  'util:image-format': ImageFormatNode,
+  'util:image-grid-split': ImageGridSplitNode,
 };
 
 // Define utility node schemas
@@ -96,6 +108,39 @@ const UTILITY_DEFS: Record<string, { label: string; inputDefs: HandleDefinition[
     ],
     outputDefs: [{ id: 'result', label: 'Result', dataType: DataType.ANY, required: true }],
   },
+  'util:image-resize': {
+    label: 'Image Resize',
+    inputDefs: [{ id: 'image', label: 'Image', dataType: DataType.IMAGE, required: true }],
+    outputDefs: [{ id: 'image', label: 'Image', dataType: DataType.IMAGE, required: true }],
+  },
+  'util:image-crop': {
+    label: 'Image Crop',
+    inputDefs: [{ id: 'image', label: 'Image', dataType: DataType.IMAGE, required: true }],
+    outputDefs: [{ id: 'image', label: 'Image', dataType: DataType.IMAGE, required: true }],
+  },
+  'util:image-overlay': {
+    label: 'Image Overlay',
+    inputDefs: [
+      { id: 'base', label: 'Base', dataType: DataType.IMAGE, required: true },
+      { id: 'overlay', label: 'Overlay', dataType: DataType.IMAGE, required: true },
+    ],
+    outputDefs: [{ id: 'image', label: 'Image', dataType: DataType.IMAGE, required: true }],
+  },
+  'util:image-effects': {
+    label: 'Image Effects',
+    inputDefs: [{ id: 'image', label: 'Image', dataType: DataType.IMAGE, required: true }],
+    outputDefs: [{ id: 'image', label: 'Image', dataType: DataType.IMAGE, required: true }],
+  },
+  'util:image-format': {
+    label: 'Image Format',
+    inputDefs: [{ id: 'image', label: 'Image', dataType: DataType.IMAGE, required: true }],
+    outputDefs: [{ id: 'image', label: 'Image', dataType: DataType.IMAGE, required: true }],
+  },
+  'util:image-grid-split': {
+    label: 'Grid Split',
+    inputDefs: [{ id: 'image', label: 'Image', dataType: DataType.IMAGE, required: true }],
+    outputDefs: [{ id: 'images', label: 'Images', dataType: DataType.IMAGE, required: true }],
+  },
 };
 
 export function Canvas() {
@@ -150,10 +195,13 @@ export function Canvas() {
         nodeTypes={nodeTypes}
         fitView
         deleteKeyCode={["Delete", "Backspace"]}
+        edgesFocusable
+        edgesReconnectable
         className="bg-zinc-950"
         defaultEdgeOptions={{
           style: { strokeWidth: 2, stroke: '#52525b' },
           type: 'smoothstep',
+          selectable: true,
         }}
       >
         <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#27272a" />

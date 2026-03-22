@@ -19,8 +19,20 @@ export class ExecutorService {
     this.activePlan = planId;
     this.cancelled = false;
 
-    const { nodes, edges } = request;
+    const { nodes } = request;
+    // Sanitize edges: remove any with missing source/target or pointing to non-existent nodes
     const nodeMap = new Map(nodes.map(n => [n.id, n]));
+    const edges = request.edges.filter(e => {
+      if (!e.source || !e.target || !e.sourceHandle || !e.targetHandle) {
+        console.warn(`[Execute] Removing edge ${e.id}: missing source/target`);
+        return false;
+      }
+      if (!nodeMap.has(e.source) || !nodeMap.has(e.target)) {
+        console.warn(`[Execute] Removing edge ${e.id}: orphan ref (${e.source} → ${e.target})`);
+        return false;
+      }
+      return true;
+    });
     const resultsMap = new Map<string, Record<string, unknown>>();
 
     // Topological sort
@@ -80,6 +92,7 @@ export class ExecutorService {
           message: `Done in ${(result.durationMs / 1000).toFixed(1)}s`,
         });
       } catch (err) {
+        console.error(`[Execute] Node ${nodeId} (${node.data.nodeTypeId}) error:`, err instanceof Error ? err.message : String(err));
         onProgress({
           planId,
           nodeId,

@@ -13,6 +13,12 @@ export enum ModelCategory {
   OTHER = 'Other',
 }
 
+export interface ModelPricing {
+  unitPrice: number;
+  unit: string;
+  currency: string;
+}
+
 export interface FalModelDefinition {
   endpointId: string;
   name: string;
@@ -22,6 +28,7 @@ export interface FalModelDefinition {
   thumbnailUrl?: string;
   parsedInputs: HandleDefinition[];
   parsedOutputs: HandleDefinition[];
+  pricing?: ModelPricing;
 }
 
 export interface ModelCatalog {

@@ -3,6 +3,7 @@ import { Position } from '@xyflow/react';
 import { DataType, DATA_TYPE_COLORS, NodeStatus, type FalFlowNodeData } from '@falflow/shared';
 import { TypedHandle } from './TypedHandle.js';
 import { useWorkflowStore } from '../../store/workflow-store.js';
+import { useExecutionStore } from '../../store/execution-store.js';
 
 const STATUS_COLORS: Record<string, string> = {
   [NodeStatus.IDLE]: 'border-zinc-700',
@@ -17,6 +18,9 @@ function FalModelNodeComponent({ id, data, selected }: { id: string; data: FalFl
   const updateNodeInputs = useWorkflowStore(s => s.updateNodeInputs);
   const selectNode = useWorkflowStore(s => s.selectNode);
   const removeNode = useWorkflowStore(s => s.removeNode);
+  const isRunning = useExecutionStore(s => s.isRunning);
+  const rerunNode = useExecutionStore(s => s.rerunNode);
+  const showRerun = data.status === NodeStatus.COMPLETED || data.status === NodeStatus.ERROR;
 
   const handleInputChange = useCallback((handleId: string, value: unknown) => {
     updateNodeInputs(id, { [handleId]: value });
@@ -47,6 +51,16 @@ function FalModelNodeComponent({ id, data, selected }: { id: string; data: FalFl
           )}
           {data.status === NodeStatus.CACHED && (
             <span className="text-purple-400 text-[10px] font-medium bg-purple-900/30 px-1.5 py-0.5 rounded">CACHED</span>
+          )}
+          {showRerun && (
+            <button
+              className="opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-blue-400 text-xs px-1 transition-opacity disabled:opacity-30"
+              onClick={(e) => { e.stopPropagation(); rerunNode(id); }}
+              disabled={isRunning}
+              title="Rerun this node"
+            >
+              &#8635;
+            </button>
           )}
           <button
             className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-red-400 text-xs px-1 transition-opacity"
@@ -152,12 +166,25 @@ function FalModelNodeComponent({ id, data, selected }: { id: string; data: FalFl
       {data.status === NodeStatus.COMPLETED && data.outputs && (
         <div className="px-3 pb-2">
           {Object.entries(data.outputs).map(([key, value]) => {
+            // Single image URL
             if (typeof value === 'string' && /\.(png|jpg|jpeg|webp|gif)/i.test(value)) {
               return (
                 <img
                   key={key}
                   src={value}
                   alt={key}
+                  className="w-full rounded mt-1"
+                  style={{ maxHeight: 200, objectFit: 'contain' }}
+                />
+              );
+            }
+            // Array of image URLs (e.g. multi-image generation)
+            if (Array.isArray(value) && value.length > 0 && typeof value[0] === 'string' && /\.(png|jpg|jpeg|webp|gif)/i.test(value[0])) {
+              return (
+                <img
+                  key={key}
+                  src={value[0]}
+                  alt={`${key} (1 of ${value.length})`}
                   className="w-full rounded mt-1"
                   style={{ maxHeight: 200, objectFit: 'contain' }}
                 />

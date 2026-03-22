@@ -12,6 +12,14 @@ function buildWorkflowContext(): string {
     const d = n.data as any;
     let desc = `- ${n.id}: ${d.nodeTypeId} "${d.label}" [${d.status}]`;
 
+    // Handle definitions — so agent knows exact handle names and types
+    const inHandles = (d.inputDefs || []).map((h: any) => `${h.id}:${h.dataType}${h.required ? '' : '?'}`);
+    const outHandles = (d.outputDefs || []).map((h: any) => `${h.id}:${h.dataType}`);
+    if (inHandles.length || outHandles.length) {
+      desc += `\n    handles: in[${inHandles.join(',')}] out[${outHandles.join(',')}]`;
+    }
+
+    // Current input values
     const inputVals = Object.entries(d.inputs || {})
       .filter(([, v]) => v !== undefined && v !== null && v !== '')
       .map(([k, v]) => {
@@ -19,6 +27,17 @@ function buildWorkflowContext(): string {
         return `${k}=${s.length > 50 ? s.slice(0, 50) + '...' : s}`;
       });
     if (inputVals.length) desc += `\n    inputs: {${inputVals.join(', ')}}`;
+
+    // Execution outputs — so agent can reference results from completed nodes
+    if (d.status === 'COMPLETED' && d.outputs) {
+      const outVals = Object.entries(d.outputs)
+        .filter(([, v]) => v !== undefined && v !== null)
+        .map(([k, v]) => {
+          const s = String(v);
+          return `${k}=${s.length > 80 ? s.slice(0, 80) + '...' : s}`;
+        });
+      if (outVals.length) desc += `\n    outputs: {${outVals.join(', ')}}`;
+    }
 
     if (d.status === 'ERROR' && d.error) {
       desc += `\n    ERROR: ${d.error}`;

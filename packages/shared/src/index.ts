@@ -6,7 +6,7 @@ export { NodeStatus } from './types/workflow.js';
 export type { FalFlowNodeData, FalFlowNode, FalFlowEdge, Workflow } from './types/workflow.js';
 
 export { ModelCategory } from './types/catalog.js';
-export type { FalModelDefinition, ModelCatalog } from './types/catalog.js';
+export type { FalModelDefinition, ModelCatalog, ModelPricing } from './types/catalog.js';
 
 export type { ExecutionPlan, NodeExecutionResult, ExecutionProgress } from './types/execution.js';
 
